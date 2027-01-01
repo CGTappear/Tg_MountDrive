@@ -1,5 +1,9 @@
 {
   "saved_links": {
+    "posts": "Publications",
+    "view_post": "Voir la publication",
+    "feed_notice": "Conserver sur cet appareil le texte, les noms de fichiers, les liens et les aperçus de toutes les publications enregistrées compatibles.",
+    "no_post": "Aucune publication disponible",
     "enable_index": "Activer l’index local",
     "search_index": "Rechercher dans les publications indexées",
     "indexed": "Publications indexées",

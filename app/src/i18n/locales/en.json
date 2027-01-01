@@ -1,5 +1,9 @@
 {
   "saved_links": {
+    "posts": "Posts",
+    "view_post": "View post",
+    "feed_notice": "Store text, filenames, links and previews of all eligible saved posts on this device.",
+    "no_post": "No post available",
     "enable_index": "Enable offline index",
     "search_index": "Search indexed posts",
     "indexed": "Indexed posts",

@@ -27,6 +27,7 @@ for (const viewMode of ['grid', 'list']) {
     await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
     await page.evaluate(() => { (window as any).__desktopTest.inventoryName = 'invoice_\u202Egpj.exe'; });
     await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+    await page.locator('#saved-files-tab').click();
     const row = page.getByRole('group', { name: /invoice_/ });
     await expect(row).toBeVisible();
     expect(await row.innerText()).not.toMatch(controls);
@@ -51,6 +52,7 @@ for (const language of ['en', 'ar']) {
     await desktopFixture(page, { settings: { viewMode: 'grid', language }, pdfBase64: bluePagePdf(3), pdfName: source });
     await page.goto('/');
     await page.getByRole('button', { name: rtl ? 'الرسائل المحفوظة' : 'Saved Messages', exact: true }).click();
+    await page.locator('#saved-files-tab').click();
     const row = page.getByRole('group', { name: /report_/ });
     await row.hover();
     await evidence(page, language + '-files');

@@ -1,12 +1,15 @@
-import { Files, Link2 } from 'lucide-react';
+import { Files, Link2, Newspaper } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+const tabs = ['posts', 'files', 'links'] as const;
+export type SavedTab = typeof tabs[number];
+
 interface Props {
-    links: boolean;
-    onChange: (links: boolean) => void;
+    tab: SavedTab;
+    onChange: (tab: SavedTab) => void;
 }
 
-export function SavedMessagesTabs({ links, onChange }: Props) {
+export function SavedMessagesTabs({ tab, onChange }: Props) {
     const { t } = useTranslation();
     return (
         <div role="tablist" aria-label={t('common.saved_messages')}
@@ -15,16 +18,17 @@ export function SavedMessagesTabs({ links, onChange }: Props) {
                 event.stopPropagation();
                 if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                 event.preventDefault();
-                const next = event.key === 'Home' ? false : event.key === 'End' ? true : !links;
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2
+                    : (tabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : 2)) % 3;
                 event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[Number(next)].focus();
-                onChange(next);
+                onChange(tabs[next]);
             }}>
-            {([['files', Files, t('common.files')], ['links', Link2, t('saved_links.tab')]] as const).map(([id, Icon, label]) => {
-                const selected = links === (id === 'links');
+            {([['posts', Newspaper, t('saved_links.posts')], ['files', Files, t('common.files')], ['links', Link2, t('saved_links.tab')]] as const).map(([id, Icon, label]) => {
+                const selected = tab === id;
                 return (
                     <button key={id} type="button" role="tab" id={`saved-${id}-tab`}
                         tabIndex={selected ? 0 : -1} aria-selected={selected} aria-controls={`saved-${id}-panel`}
-                        onClick={() => onChange(id === 'links')}
+                        onClick={() => onChange(id)}
                         className={`flex min-h-10 min-w-0 items-center gap-1.5 border-b-2 px-1 pb-1.5 text-ui font-semibold ${selected
                             ? 'border-app-accent text-app-accent' : 'border-transparent text-app-text-secondary hover:text-app-text'}`}>
                         <Icon aria-hidden="true" className="h-4 w-4 shrink-0" /><span className="truncate">{label}</span>

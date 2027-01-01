@@ -31,6 +31,7 @@ impl SearchFixture {
             || !matches!(
                 request.filter,
                 enums::MessagesFilter::InputMessagesFilterUrl
+                    | enums::MessagesFilter::InputMessagesFilterEmpty
             )
             || request.limit != 31
             || request.from_id.is_some()

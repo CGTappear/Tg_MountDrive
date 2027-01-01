@@ -1,3 +1,5 @@
+import { SavedFilePosts } from './dashboard/SavedFilePosts';
+import type { SavedTab } from './dashboard/SavedMessagesTabs';
 import { sanitizeDisplayName } from '../../utils/displayName';
 import { clearImageMemoryCaches } from '../../services/imagePreviewCache';
 import { renameKind, sourceFolder } from '../../services/fileIdentity';
@@ -165,7 +167,23 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     const [activeSmartView, setActiveSmartView] = useState<SmartView | null>('recents');
     const [linksOwner, setLinksOwner] = useState<string | null>(null);
     const savedMessages = !!accountId && activeFolderId === null && activeSmartView === null;
-    const viewingLinks = savedMessages && linksOwner === accountId;
+    const [savedTab, setSavedTab] = useState<SavedTab>('posts');
+    const [postId, setPostId] = useState<number | null>(null);
+    const [summaries, setSummaries] = useState(new Map<number, string>());
+    const viewingLinks = savedMessages && linksOwner === accountId && savedTab !== 'files';
+    const chooseTab = (tab: SavedTab, message: number | null = null) => {
+        setLinksOwner(accountId);
+        setSavedTab(tab);
+        setPostId(message);
+        if (tab !== 'files') {
+            clearSelection();
+            setInternalDrag(null);
+            setPendingGuideAction(null);
+            setGuideActionBusy(false);
+        }
+    };
+    useLayoutEffect(() => { setSummaries(new Map()); }, [accountId]);
+    const contentTab = savedTab === 'posts' ? 'posts' : 'links';
     const [linkToolbar, setLinkToolbar] = useState<HTMLDivElement | null>(null);
     const [linkView, setLinkView] = useState<'list' | 'grid'>('list');
     const [insightSummary, setInsightSummary] = useState<{ scope: string; count: number; complete: boolean } | null>(null);
@@ -367,6 +385,23 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
         if (searchFilters.scope === 'all') return searchResults;
         return filterAndRankFiles(allFiles, searchTerm, searchFilters);
     }, [allFiles, searchResults, searchTerm, searchFilters]);
+    useEffect(() => {
+        if (!savedMessages || viewingLinks || !displayedFiles.length) return;
+        let active = true;
+        const timer = window.setTimeout(async () => {
+            const ids = displayedFiles.filter(file => file.folder_id == null && file.encryption_state === 'plain').map(file => file.id);
+            const captions = new Map<number, string>();
+            for (let i = 0; active && i < ids.length; i += 512) {
+                const batch = await invoke<[number, string][] | null>('cmd_saved_post_index', {
+                    ownerId: accountId, action: 'summaries', query: JSON.stringify(ids.slice(i, i + 512)),
+                }).catch(() => null);
+                if (!active || !Array.isArray(batch)) return;
+                for (const [id, body] of batch) if (body) captions.set(id, sanitizeDisplayName(body));
+            }
+            if (active) setSummaries(captions);
+        }, 150);
+        return () => { active = false; window.clearTimeout(timer); };
+    }, [accountId, displayedFiles, savedMessages, viewingLinks]);
     const isCrossFolderView = activeSmartView !== null
         || searchFilters.scope === 'all';
     useEffect(() => { if (isCrossFolderView) setSelectedIds([]); }, [isCrossFolderView]);
@@ -505,7 +540,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
 
     useLayoutEffect(() => {
         lastClickedIndexRef.current = -1;
-        setLinksOwner(null);
+        if (!savedMessages) setLinksOwner(null);
         setSelectedIds([]);
         setMoveRequest(null);
         setSearchTerm("");
@@ -515,7 +550,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
         setPreviewContextFiles([]);
         setPreviewContextIndex(-1);
         setArchiveViewFile(null);
-    }, [accountId, activeFolderId, activeSmartView]);
+    }, [accountId, activeFolderId, activeSmartView, savedMessages]);
 
 
     const lastClickedIndexRef = useRef<number>(-1);
@@ -1094,22 +1129,18 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
                 onDeleteGroup={handleDeleteGroup}
                 createFolderRequest={createFolderRequest}
                 activeSmartView={activeSmartView}
-                onSmartViewChange={view => { setLinksOwner(null); setActiveSmartView(view); }}
+                onSmartViewChange={view => {
+                    if (view === null) chooseTab('posts');
+                    else setLinksOwner(null);
+                    setActiveSmartView(view);
+                }}
             />
 
             <section aria-label={currentViewName} className="flex min-w-0 flex-1 flex-col">
                 <TopBar
                     onOpenLibrary={() => { setWorkspaceInitialTab('library'); setWorkspaceInitialQuery(''); setWorkspaceKeys([]); }}
                     linkTools={viewingLinks ? <div className="flex min-w-0 flex-1 items-center gap-2" ref={setLinkToolbar} /> : null}
-                    tabs={savedMessages && <SavedMessagesTabs links={viewingLinks} onChange={links => {
-                        if (links) {
-                            clearSelection();
-                            setInternalDrag(null);
-                            setPendingGuideAction(null);
-                            setGuideActionBusy(false);
-                        }
-                        setLinksOwner(links ? accountId : null);
-                    }} />}
+                    tabs={savedMessages && <SavedMessagesTabs tab={viewingLinks ? savedTab : 'files'} onChange={tab => chooseTab(tab)} />}
                     currentFolderName={currentViewName}
                     fileCount={displayedFiles.length}
                     selectedIds={selectedIds}
@@ -1137,10 +1168,13 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
                     onShowShortcuts={() => setShowShortcuts(true)}
                     onShowHelp={() => setShowHelp(true)}
                 />
-                {savedMessages && <div id="saved-links-panel" role="tabpanel" aria-labelledby="saved-links-tab"
+                {savedMessages && <div id={`saved-${contentTab}-panel`} role="tabpanel" aria-labelledby={`saved-${contentTab}-tab`}
                     className={viewingLinks ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
                     {viewingLinks && linkToolbar && <LazyFeatureBoundary nonModal>
-                        <LazySavedLinks key={accountId} ownerId={accountId} connected={isConnected} toolbar={linkToolbar} view={linkView} />
+                        <LazySavedLinks key={JSON.stringify([accountId, savedTab, postId])} ownerId={accountId}
+                            feed={savedTab === 'posts'} postId={postId} onSummaries={setSummaries}
+                            onDownload={(id, name) => void queueDownload(id, name, null)}
+                            onBack={() => chooseTab('files')} connected={isConnected} toolbar={linkToolbar} view={linkView} />
                     </LazyFeatureBoundary>}
                 </div>}
                 {/* Keep the file virtualizer and its scroll position while Links is open. */}
@@ -1165,6 +1199,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
                         </button>}
                     </div>
                 )}
+                <SavedFilePosts.Provider value={savedMessages && !viewingLinks ? { summaries, open: id => chooseTab('posts', id) } : null}>
                 <FileExplorer
                     key={accountId ?? 'signed-out'}
                     folders={folders}
@@ -1195,6 +1230,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
                     syncProgress={search.enabled ? undefined : folderSyncProgress}
                     selectionDisabled={isCrossFolderView}
                 />
+                </SavedFilePosts.Provider>
                 </div>
                 {transferCenterRequested.current && (
                     <LazyFeatureBoundary nonModal>

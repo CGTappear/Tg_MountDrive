@@ -1,5 +1,9 @@
 {
   "saved_links": {
+    "posts": "Beiträge",
+    "view_post": "Beitrag anzeigen",
+    "feed_notice": "Texte, Dateinamen, Links und Vorschaubilder aller unterstützten gespeicherten Beiträge auf diesem Gerät speichern.",
+    "no_post": "Keine Beiträge verfügbar",
     "enable_index": "Offline-Index aktivieren",
     "search_index": "Indizierte Beiträge suchen",
     "indexed": "Indizierte Beiträge",

@@ -10,6 +10,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Status {
     revision: String,
+    pub(super) feed: bool,
     pub(super) cursor: Option<i32>,
     complete: bool,
     count: i64,
@@ -33,6 +34,8 @@ pub(super) fn status(db: &Connection) -> Result<Option<Status>> {
         return Ok(None);
     }
     Ok(Some(Status {
+        // Older indexes only consented to posts with links.
+        feed: s.read::<String, _>(0)?.starts_with("feed:"),
         revision: s.read(0)?,
         cursor: s.read::<Option<i64>, _>(1)?.map(|v| v as i32),
         complete: s.read::<i64, _>(2)? != 0,
@@ -40,8 +43,12 @@ pub(super) fn status(db: &Connection) -> Result<Option<Status>> {
     }))
 }
 
-pub(super) fn change(db: &Connection, enable: bool) -> Result<()> {
-    if enable {
+pub(super) fn change(db: &Connection, action: &str) -> Result<()> {
+    if action == "enableFeed" {
+        let mut s = db.prepare("INSERT OR REPLACE INTO saved_post_state VALUES(1,?,NULL,0)")?;
+        s.bind((1, format!("feed:{}", uuid::Uuid::new_v4()).as_str()))?;
+        s.next()?;
+    } else if action == "enable" {
         let mut s = db.prepare("INSERT OR IGNORE INTO saved_post_state VALUES(1,?,NULL,0)")?;
         s.bind((1, uuid::Uuid::new_v4().to_string().as_str()))?;
         s.next()?;
@@ -92,6 +99,7 @@ pub(super) fn apply(
         let mut text = String::new();
         for link in &links {
             for field in [
+                link.filename.as_deref(),
                 link.body.as_deref(),
                 link.title.as_deref(),
                 Some(link.url.as_str()),
@@ -122,7 +130,8 @@ pub(super) fn apply(
     };
     let mut advance =
         db.prepare("UPDATE saved_post_state SET revision=?,cursor=?,complete=? WHERE singleton=1")?;
-    advance.bind((1, uuid::Uuid::new_v4().to_string().as_str()))?;
+    let prefix = if prior.feed { "feed:" } else { "" };
+    advance.bind((1, format!("{prefix}{}", uuid::Uuid::new_v4()).as_str()))?;
     advance.bind((2, next.map(i64::from)))?;
     advance.bind((3, i64::from(next.is_none())))?;
     advance.next()?;
@@ -133,16 +142,18 @@ pub(super) fn search(
     db: &Connection,
     term: &str,
     before: Option<i32>,
+    feed: bool,
 ) -> Result<serde_json::Value> {
     let mut s = db.prepare(
         "SELECT id,payload FROM saved_posts
-        WHERE id<? AND (?='' OR instr(searchable,?)>0) ORDER BY id DESC LIMIT ?",
+        WHERE id<? AND (?='' OR instr(searchable,?)>0) AND (? OR json_extract(payload,'$[0].url')<>'') ORDER BY id DESC LIMIT ?",
     )?;
     let term = term.trim().to_lowercase();
     s.bind((1, before.map(i64::from).unwrap_or(i64::MAX)))?;
     s.bind((2, term.as_str()))?;
     s.bind((3, term.as_str()))?;
-    s.bind((4, (PAGE_SIZE + 1) as i64))?;
+    s.bind((4, i64::from(feed)))?;
+    s.bind((5, (PAGE_SIZE + 1) as i64))?;
     let mut items = Vec::new();
     let mut last = None;
     let mut next = None;
@@ -160,4 +171,41 @@ pub(super) fn search(
         )?);
     }
     Ok(serde_json::json!({"items":items,"nextBeforeId":next}))
+}
+
+pub(super) fn one(db: &Connection, id: i32) -> Result<Option<serde_json::Value>> {
+    if status(db)?.is_none() {
+        return Ok(None);
+    }
+    let mut s = db.prepare("SELECT payload FROM saved_posts WHERE id=?1 OR id BETWEEN ?1-20 AND ?1+20
+        AND json_extract(payload,'$[0].album')=(SELECT json_extract(payload,'$[0].album') FROM saved_posts WHERE id=?1)
+        ORDER BY id DESC")?;
+    s.bind((1, i64::from(id)))?;
+    let mut items = Vec::new();
+    while s.next()? == State::Row {
+        items.extend(serde_json::from_str::<Vec<serde_json::Value>>(
+            &s.read::<String, _>(0)?,
+        )?);
+    }
+    if items.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(serde_json::json!({"items":items,"nextBeforeId":null})))
+}
+
+pub(super) fn summaries(db: &Connection, ids: &[i32]) -> Result<serde_json::Value> {
+    if status(db)?.is_none() {
+        return Ok(serde_json::Value::Null);
+    }
+    let mut s = db.prepare(
+        "SELECT id,substr(coalesce(json_extract(payload,'$[0].body'),
+        json_extract(payload,'$[0].title'),''),1,180) FROM saved_posts
+        WHERE id IN (SELECT value FROM json_each(?))",
+    )?;
+    s.bind((1, serde_json::to_string(ids)?.as_str()))?;
+    let mut rows = Vec::new();
+    while s.next()? == State::Row {
+        rows.push((s.read::<i64, _>(0)?, s.read::<String, _>(1)?));
+    }
+    Ok(serde_json::to_value(rows)?)
 }

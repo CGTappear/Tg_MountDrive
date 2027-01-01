@@ -1,5 +1,9 @@
 {
   "saved_links": {
+    "posts": "Gönderiler",
+    "view_post": "Gönderiyi görüntüle",
+    "feed_notice": "Desteklenen tüm kayıtlı gönderilerin metinlerini, dosya adlarını, bağlantılarını ve önizlemelerini bu cihazda sakla.",
+    "no_post": "Gönderi bulunamadı",
     "enable_index": "Çevrimdışı dizini etkinleştir",
     "search_index": "Dizindeki gönderilerde ara",
     "indexed": "Dizindeki gönderiler",

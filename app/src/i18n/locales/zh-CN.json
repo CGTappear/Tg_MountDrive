@@ -1,5 +1,9 @@
 {
   "saved_links": {
+    "posts": "帖子",
+    "view_post": "查看帖子",
+    "feed_notice": "在本机保存所有可索引收藏的正文、文件名、链接和预览图。",
+    "no_post": "没有可显示的帖子",
     "enable_index": "启用离线索引",
     "search_index": "搜索已索引的全部帖子",
     "indexed": "已索引帖子",

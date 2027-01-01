@@ -1,5 +1,9 @@
 {
   "saved_links": {
+    "posts": "Bài viết",
+    "view_post": "Xem bài viết",
+    "feed_notice": "Lưu văn bản, tên tệp, liên kết và bản xem trước của tất cả bài viết đã lưu được hỗ trợ trên thiết bị này.",
+    "no_post": "Không có bài viết để hiển thị",
     "enable_index": "Bật chỉ mục ngoại tuyến",
     "search_index": "Tìm bài viết đã lập chỉ mục",
     "indexed": "Bài viết đã lập chỉ mục",

@@ -1,5 +1,9 @@
 {
   "saved_links": {
+    "posts": "게시물",
+    "view_post": "게시물 보기",
+    "feed_notice": "지원되는 모든 저장된 게시물의 본문, 파일 이름, 링크 및 미리보기를 이 기기에 저장합니다.",
+    "no_post": "표시할 게시물이 없습니다",
     "enable_index": "오프라인 색인 사용",
     "search_index": "색인된 게시물 검색",
     "indexed": "색인된 게시물",

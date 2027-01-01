@@ -73,6 +73,7 @@ test('a free account can browse, accept the terms, resume the same checkout, and
   await page.getByRole('button', { name: 'Continue to files', exact: true }).click();
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByText('Holiday saved photo.jpg', { exact: true })).toBeVisible();
   await openSettings(page);
   await page.getByRole('button', { name: /Lifetime (?:License|license purchased)/ }).click();

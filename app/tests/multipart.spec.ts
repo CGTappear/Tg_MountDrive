@@ -106,6 +106,7 @@ async function launch(page: Page, batch = false) {
         [plain, locked, dual],
     );
     await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+    await page.locator('#saved-files-tab').click();
     await expect(page.getByRole('group', { name: plain.name })).toBeVisible();
 }
 const calls = (page: Page, command: string) =>

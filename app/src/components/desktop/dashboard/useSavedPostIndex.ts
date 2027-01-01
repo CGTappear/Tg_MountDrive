@@ -2,12 +2,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 
 interface IndexStatus {
+    feed?: boolean;
     revision: string;
     complete: boolean;
     count: number;
 }
 
-export function useSavedPostIndex(ownerId: string, connected: boolean) {
+export function useSavedPostIndex(ownerId: string, connected: boolean, feed: boolean, single: boolean) {
     const [status, setStatus] = useState<IndexStatus | null>();
     const [running, setRunning] = useState(false);
     const [pending, setPending] = useState(false);
@@ -19,6 +20,7 @@ export function useSavedPostIndex(ownerId: string, connected: boolean) {
         let active = true;
         void invoke<IndexStatus | null>('cmd_saved_post_index', { ownerId, action: 'status' }).then(value => {
             if (!active) return;
+            if (single || (feed && !value?.feed)) { setStatus(null); return; }
             setStatus(value ?? null);
             if (value?.complete) {
                 recent.current = true;
@@ -28,7 +30,7 @@ export function useSavedPostIndex(ownerId: string, connected: boolean) {
             if (active) { setStatus(null); setFailure('saved_links.failed'); }
         });
         return () => { active = false; };
-    }, [ownerId]);
+    }, [ownerId, feed, single]);
 
     // Wait between pages. A pause lets the current transaction finish, but
     // prevents the next request. The native cursor survives closing this view.
@@ -58,7 +60,7 @@ export function useSavedPostIndex(ownerId: string, connected: boolean) {
         setFailure(null);
         recent.current = false;
         try {
-            const result = await request(enable ? 'enable' : 'clear');
+            const result = await request(enable ? (feed ? 'enableFeed' : 'enable') : 'clear');
             setStatus(result);
             setRunning(!!result);
             return true;

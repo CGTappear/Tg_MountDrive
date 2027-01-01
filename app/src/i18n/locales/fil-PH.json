@@ -1,5 +1,9 @@
 {
   "saved_links": {
+    "posts": "Mga post",
+    "view_post": "Tingnan ang post",
+    "feed_notice": "I-save sa device na ito ang teksto, mga pangalan ng file, link at preview ng lahat ng suportadong naka-save na post.",
+    "no_post": "Walang makitang post",
     "enable_index": "Gamitin ang offline na index",
     "search_index": "Maghanap sa mga naka-index na post",
     "indexed": "Mga naka-index na post",

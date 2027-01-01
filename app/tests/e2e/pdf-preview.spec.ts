@@ -10,6 +10,7 @@ test('a PDF opens in the built-in viewer and its page is actually drawn', async 
   await page.goto('/');
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await page.getByRole('button', { name: 'Switch to Grid', exact: true }).click();
   await page.getByRole('group', { name: 'Fixture report.pdf', exact: true }).hover();
   await page.getByRole('button', { name: 'Preview Fixture report.pdf', exact: true }).click();
@@ -32,6 +33,7 @@ for (const pages of [80, 1000]) test(`a long PDF renders its final page and rele
   await desktopFixture(page, { pdfBase64: bluePagePdf(pages) });
   await page.goto('/');
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await page.getByRole('button', { name: 'Switch to Grid', exact: true }).click();
   await page.getByRole('group', { name: 'Fixture report.pdf', exact: true }).hover();
   const started = Date.now();

@@ -30,6 +30,7 @@ test('switching clears old files and binds workspace, cleanup and packs to the n
     await expect(page.getByRole('button', { name: /^Accounts.*Bob/ })).toBeVisible();
     await expect(page.getByText('Private A folder', { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+    await page.locator('#saved-files-tab').click();
     await expect.poll(async () => (await nativeCalls(page, 'cmd_get_files')).at(-1)?.args.ownerId).toBe('202');
     const requests = (await nativeCalls(page, 'cmd_get_files')).filter((call: any) => call.args.ownerId === '202');
     expect(requests.length).toBeGreaterThan(0);

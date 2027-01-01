@@ -218,3 +218,31 @@ fn indexed_history_resumes_and_reconciles_without_network_search() {
     assert!(app.ok(command("status")).is_null());
     app.stop();
 }
+
+#[test]
+fn photo_captions_and_hidden_links_share_the_opt_in_feed() {
+    let fixture = Fixture::new();
+    let mut app = start(&fixture);
+    let command = |action: &str| json!({"command":"saved_links_fixture","ownerId":"101","indexAction":action});
+    app.ok(command("enableFeed"));
+    let mut scan = command("step");
+    scan["rows"] = json!([
+        {"id":6,"photo":true,"caption":"SkillHey #设计"},
+        {"id":5,"photo":true,"caption":"下载","entities":[{"length":2,"url":"https://download.example/"}]},
+        {"id":4,"photo":true},{"id":3,"restricted":true,"caption":"private"}
+    ]);
+    assert_eq!(app.ok(scan)["count"], 3);
+    let mut search = command("searchFeed");
+    search["query"] = json!("#设计");
+    assert_eq!(app.ok(search)["items"][0]["body"], "SkillHey #设计");
+    let mut one = command("one");
+    one["beforeId"] = json!(6);
+    assert_eq!(app.ok(one)["items"][0]["filename"], "Photo.jpg");
+    let mut summaries = command("summaries");
+    summaries["query"] = json!("[6,3]");
+    assert_eq!(app.ok(summaries), json!([[6, "SkillHey #设计"]]));
+    let links = app.ok(command("search"));
+    assert_eq!(links["items"].as_array().unwrap().len(), 1);
+    assert_eq!(links["items"][0]["url"], "https://download.example/");
+    app.stop();
+}

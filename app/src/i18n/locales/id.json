@@ -1,5 +1,9 @@
 {
   "saved_links": {
+    "posts": "Postingan",
+    "view_post": "Lihat postingan",
+    "feed_notice": "Simpan teks, nama berkas, tautan, dan pratinjau semua postingan tersimpan yang didukung di perangkat ini.",
+    "no_post": "Tidak ada postingan tersedia",
     "enable_index": "Aktifkan indeks luring",
     "search_index": "Cari postingan terindeks",
     "indexed": "Postingan terindeks",

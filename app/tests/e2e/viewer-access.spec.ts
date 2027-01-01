@@ -27,6 +27,7 @@ test('image and PDF viewers announce their contents, contain keyboard focus and 
   await desktopFixture(page, { pdfBase64: readablePdf(), settings: { viewMode: 'grid' } });
   await page.goto('/');
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   for (const name of ['Holiday saved photo.jpg', 'Fixture report.pdf']) {
     const card = page.getByRole('group', { name, exact: true });
     const opener = card.getByRole('button', { name: 'Preview ' + name, exact: true });
@@ -59,6 +60,7 @@ test('an unavailable PDF stream ends loading and offers keyboard-accessible reco
   await desktopFixture(page, { rejectPdfStream: true, settings: { viewMode: 'grid' } });
   await page.goto('/');
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await page.getByRole('group', { name: 'Unavailable.pdf', exact: true }).hover();
   await page.getByRole('button', { name: 'Preview Unavailable.pdf' }).click();
   const dialog = page.getByRole('dialog', { name: 'Unavailable.pdf' });
@@ -95,6 +97,7 @@ for (const multipart of [false, true]) {
     const requests = await serveClip(page);
     await page.goto('/');
     await page.getByRole('button', {name:'Saved Messages', exact:true}).click();
+    await page.locator('#saved-files-tab').click();
     const name = 'Holiday saved video.mp4';
     await page.getByRole('group', {name, exact:true}).hover();
     const opener = page.getByRole('button', {name: 'Preview ' + name, exact:true});
@@ -129,6 +132,7 @@ for (const action of ['close', 'navigation', 'vault lock', 'profile switch']) {
     page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/stream/')) streams.push(request.resourceType()); });
     await page.goto('/');
     await page.getByRole('button', {name:'Saved Messages', exact:true}).click();
+    await page.locator('#saved-files-tab').click();
     const name = 'Holiday saved video.mp4';
     await page.getByRole('group', {name, exact:true}).hover();
     await page.getByRole('button', {name:'Preview ' + name, exact:true}).press('Enter');

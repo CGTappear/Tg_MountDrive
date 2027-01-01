@@ -1,5 +1,9 @@
 {
   "saved_links": {
+    "posts": "貼文",
+    "view_post": "查看貼文",
+    "feed_notice": "在本機儲存所有可索引收藏的內文、檔名、連結和預覽圖。",
+    "no_post": "沒有可顯示的貼文",
     "enable_index": "啟用離線索引",
     "search_index": "搜尋已索引的所有貼文",
     "indexed": "已索引貼文",

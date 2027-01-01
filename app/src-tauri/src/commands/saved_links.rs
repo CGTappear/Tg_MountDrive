@@ -32,6 +32,10 @@ struct SavedLink {
     message_id: i32,
     created_at: i32,
     body: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    filename: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    album: Option<String>,
     url: String,
     title: Option<String>,
     thumbnail: Option<String>,
@@ -47,13 +51,14 @@ pub(crate) async fn cmd_list_saved_links(
     let root = app.path().app_data_dir().map_err(|_| UNAVAILABLE)?;
     let account = AccountGuard::open(&root, Some(&owner_id))?;
     // Avoid embedding Telegram request state in the shared WebView dispatcher.
-    Box::pin(list(&app, &account, before_id)).await
+    Box::pin(list(&app, &account, before_id, false)).await
 }
 
 async fn list(
     app: &AppHandle,
     account: &AccountGuard,
     before_id: Option<i32>,
+    feed: bool,
 ) -> Result<SavedLinksPage, String> {
     if before_id.is_some_and(|id| id <= 0) {
         return Err(INVALID_CURSOR.into());
@@ -71,7 +76,11 @@ async fn list(
         saved_peer_id: None,
         saved_reaction: None,
         top_msg_id: None,
-        filter: enums::MessagesFilter::InputMessagesFilterUrl,
+        filter: if feed {
+            enums::MessagesFilter::InputMessagesFilterEmpty
+        } else {
+            enums::MessagesFilter::InputMessagesFilterUrl
+        },
         min_date: 0,
         max_date: 0,
         offset_id: before_id.unwrap_or_default(),
@@ -128,7 +137,7 @@ async fn list(
         if let enums::Message::Message(message) = row {
             if matches!(&message.peer_id, enums::Peer::User(peer) if peer.user_id == account.owner)
             {
-                append_message(&message, &mut items);
+                append_message(&message, &mut items, feed);
             }
         }
     }
@@ -154,6 +163,24 @@ async fn request_page(
     state
         .wait_for_operation(account, Operation::General, "", false)
         .await?;
+    if matches!(
+        request.filter,
+        enums::MessagesFilter::InputMessagesFilterEmpty
+    ) {
+        return client
+            .invoke(&grammers_tl_types::functions::messages::GetHistory {
+                peer: request.peer,
+                offset_id: request.offset_id,
+                offset_date: 0,
+                add_offset: 0,
+                limit: request.limit,
+                max_id: 0,
+                min_id: 0,
+                hash: 0,
+            })
+            .await
+            .map_err(map_error);
+    }
     client.invoke(&request).await.map_err(map_error)
 }
 
@@ -271,7 +298,7 @@ fn post_body(message: &types::Message) -> Option<String> {
     (!body.is_empty()).then_some(body)
 }
 
-fn append_message(message: &types::Message, items: &mut Vec<SavedLink>) {
+fn append_message(message: &types::Message, items: &mut Vec<SavedLink>, feed: bool) {
     // A manually chosen preview can reveal a concealed URL even when its
     // label lies outside the spoiler range. Links has no reveal interaction.
     if message.noforwards
@@ -291,6 +318,27 @@ fn append_message(message: &types::Message, items: &mut Vec<SavedLink>) {
     let Some(source) = caption_kind(&message.media, &message.message) else {
         return;
     };
+    let filename = if feed {
+        match &message.media {
+            Some(MessageMedia::Photo(_)) => Some("Photo.jpg".to_owned()),
+            Some(MessageMedia::Document(media)) => match media.document.as_ref() {
+                Some(enums::Document::Document(doc)) => Some(
+                    doc.attributes
+                        .iter()
+                        .find_map(|attr| match attr {
+                            enums::DocumentAttribute::Filename(a) => Some(a.file_name.clone()),
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| doc.mime_type.clone()),
+                ),
+                _ => None,
+            },
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let album = message.grouped_id.filter(|_| feed).map(|id| id.to_string());
     // Send the shared post content only once, on the first accepted link.
     let mut first = true;
     let mut seen = HashSet::new();
@@ -312,6 +360,8 @@ fn append_message(message: &types::Message, items: &mut Vec<SavedLink>) {
                 };
                 first = false;
                 items.push(SavedLink {
+                    filename: filename.clone(),
+                    album: album.clone(),
                     body,
                     message_id: message.id,
                     created_at: message.date,
@@ -346,9 +396,7 @@ fn append_message(message: &types::Message, items: &mut Vec<SavedLink>) {
             WebPage::NotModified(_) => (),
         }
     }
-    let Some(entities) = &message.entities else {
-        return;
-    };
+    let entities = message.entities.as_deref().unwrap_or_default();
     let utf16: Vec<u16> = message.message.encode_utf16().collect();
     for entity in entities {
         let (start, len, target) = match entity {
@@ -370,6 +418,26 @@ fn append_message(message: &types::Message, items: &mut Vec<SavedLink>) {
             push(url, Some(&text), None, source, false);
         } else {
             push(&text, None, None, source, true);
+        }
+    }
+    if first && feed {
+        let body = post_body(message);
+        if body.is_some() || filename.is_some() {
+            let thumbnail = match &message.media {
+                Some(MessageMedia::Photo(p)) => p.photo.as_ref().and_then(inline_thumbnail),
+                _ => None,
+            };
+            items.push(SavedLink {
+                message_id: message.id,
+                created_at: message.date,
+                body,
+                filename,
+                album,
+                thumbnail,
+                source,
+                url: String::new(),
+                title: None,
+            });
         }
     }
 }
@@ -407,17 +475,62 @@ pub(crate) async fn cmd_saved_post_index(
     let root = app.path().app_data_dir().map_err(|_| UNAVAILABLE)?;
     let account = AccountGuard::open(&root, Some(&owner_id))?;
     let status = match action.as_str() {
-        "search" => {
+        "summaries" => {
+            let ids: Vec<i32> = serde_json::from_str(query.as_deref().unwrap_or("[]"))
+                .map_err(|_| INVALID_CURSOR)?;
+            if ids.len() > 512 {
+                return Err(INVALID_CURSOR.into());
+            }
+            return indexed(&account, false, move |db| index::summaries(db, &ids)).await;
+        }
+        "feed" | "one" => {
+            let single = action == "one";
+            let id = before_id.unwrap_or_default();
+            if single && id <= 0 {
+                return Err(INVALID_CURSOR.into());
+            }
+            if single {
+                if let Ok(Some(value)) =
+                    indexed(&account, false, move |db| index::one(db, id)).await
+                {
+                    return Ok(value);
+                }
+            }
+            let cursor = if single {
+                id.checked_add(11)
+            } else {
+                before_id
+            };
+            let mut page = Box::pin(list(&app, &account, cursor, true)).await?;
+            if single {
+                let album = page
+                    .items
+                    .iter()
+                    .find(|item| item.message_id == id)
+                    .and_then(|item| item.album.clone());
+                page.items.retain(|item| {
+                    item.message_id == id || (album.is_some() && item.album == album)
+                });
+                page.next_before_id = None;
+            }
+            return serde_json::to_value(page).map_err(|_| UNAVAILABLE.to_string());
+        }
+        "search" | "searchFeed" => {
             return indexed(&account, false, move |db| {
-                index::search(db, query.as_deref().unwrap_or_default(), before_id)
+                index::search(
+                    db,
+                    query.as_deref().unwrap_or_default(),
+                    before_id,
+                    action == "searchFeed",
+                )
             })
             .await;
         }
         "status" => indexed(&account, false, index::status).await?,
-        "enable" | "clear" => {
+        "enable" | "enableFeed" | "clear" => {
             indexed(&account, true, move |db| {
                 index::status(db)?;
-                index::change(db, action == "enable")?;
+                index::change(db, &action)?;
                 index::status(db)
             })
             .await?
@@ -427,7 +540,7 @@ pub(crate) async fn cmd_saved_post_index(
             let prior = indexed(&account, false, index::status)
                 .await?
                 .ok_or(UNAVAILABLE)?;
-            let page = Box::pin(list(&app, &account, prior.cursor)).await?;
+            let page = Box::pin(list(&app, &account, prior.cursor, prior.feed)).await?;
             indexed(&account, true, move |db| {
                 index::apply(db, &prior, &page, recent)?;
                 index::status(db)

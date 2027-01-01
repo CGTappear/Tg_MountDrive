@@ -1,8 +1,10 @@
+import { SavedFilePosts } from './SavedFilePosts';
+import { useContext } from 'react';
 import { sanitizeDisplayName } from '../../../utils/displayName';
 import { useTranslation } from 'react-i18next';
 import { sourceFolder } from '../../../services/fileIdentity';
 import { useCallback, useState, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { Folder, Eye, Trash2, Link, Check, Download, MoreHorizontal, Pin, Star, Lock, Play } from 'lucide-react';
+import { Newspaper, Folder, Eye, Trash2, Link, Check, Download, MoreHorizontal, Pin, Star, Lock, Play } from 'lucide-react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { TelegramFile } from '../../../types';
 import { forgetThumbnail, getCachedThumbnail, loadThumbnail, subscribeImageCache, imageCacheVersion } from '../../../services/imagePreviewCache';
@@ -177,6 +179,18 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
         </>
     );
     const video = previewName && <VideoMetaBadge metadata={videoMeta} isLoading={videoMetaLoading} />;
+    const posts = useContext(SavedFilePosts);
+    const showPost = posts && sourceFolderId == null && !isFolder && !locked && !file.is_multipart && file.encryption_state === 'plain';
+    const summary = showPost && posts.summaries.get(file.id);
+    const captionTitle = name === 'Photo.jpg' && summary ? summary : name;
+    const postButton = showPost && (
+        <button type="button" title={summary || t('saved_links.view_post')} aria-label={t('saved_links.view_post')}
+            className="shrink-0 rounded-control p-1 text-app-accent hover:bg-app-surface-sunken"
+            onPointerDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
+            onClick={event => { event.stopPropagation(); posts.open(file.id); }}>
+            <Newspaper className="h-4 w-4" />
+        </button>
+    );
     const menu = (
         <button type="button" onClick={onContextMenu} aria-label={t('workspace.file_actions', { name })}
             className="quiet-control flex h-7 w-7 shrink-0 items-center justify-center text-app-text-secondary hover:text-app-text">
@@ -250,14 +264,15 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
                     <div className="file-card-info flex shrink-0 items-start gap-1.5 py-2.5 ps-3 pe-1.5">
                         {!locked && icon('mt-0.5 hidden h-4 w-4 shrink-0 @[190px]:block')}
                         <div className="min-w-0 flex-1">
-                            <h2 className="truncate text-ui font-semibold text-app-text" title={name}><bdi dir="auto">{name}</bdi></h2>
+                            <h2 className="truncate text-ui font-semibold text-app-text" title={captionTitle}><bdi dir="auto">{captionTitle}</bdi></h2>
                             <div className="file-card-metadata mt-0.5 flex h-4 items-center gap-1.5 overflow-hidden whitespace-nowrap text-metadata text-app-text-secondary">
                                 <span className="shrink-0">{size}</span>
+                                {summary && <span className="truncate" title={summary}>{captionTitle === name ? summary : name}</span>}
                                 {badges}
                                 {dateLabel && <span className="truncate" title={file.created_at}>· {dateLabel}</span>}
                             </div>
                         </div>
-                        {menu}
+                        {postButton}{menu}
                     </div>
                     <div className="file-card-actions absolute end-2 top-2 z-10 flex max-w-[calc(100%-2.75rem)] overflow-hidden rounded-control bg-black/60 p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                         {quickAction(t('files.preview'), Eye, onPreview)}
@@ -268,7 +283,7 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
                 </>
             ) : (
                 <FileListItem file={file} name={name} size={size} date={dateLabel} art={art}
-                    badges={<>{pin}{badges}{video}</>} actions={<>{favorite}{menu}</>} />
+                    badges={<>{postButton}{summary && <span className="truncate" title={summary}>{summary}</span>}{pin}{badges}{video}</>} actions={<>{favorite}{menu}</>} />
             )}
         </div>
     );

@@ -35,6 +35,7 @@ async function saved(page: Page, responses: Reply[], extraFiles = 0, language = 
     };
   }, { responses, command, extraFiles });
   await page.getByRole('button', { name: language === 'ar' ? 'الرسائل المحفوظة' : 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByText('Holiday saved photo.jpg', { exact: true })).toBeVisible();
   expect(await nativeCalls(page, command)).toHaveLength(0);
   return page.getByRole('tab', { name: language === 'ar' ? 'الروابط' : 'Links', exact: true });
@@ -109,6 +110,7 @@ test('Saved Messages separates links from real files, confirms the destination a
   await expect.poll(async () => (await nativeCalls(page, 'plugin:opener|open_url')).at(-1)?.args.url).toBe(guide.url);
   expect(requests).toEqual([]);
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.locator('[data-file-search]')).toHaveValue('Holiday');
   await expect(page.getByText('1 file selected')).toBeHidden();
   await expect(page.getByText('Holiday saved photo.jpg', { exact: true })).toBeVisible();
@@ -330,4 +332,72 @@ test('offline indexed posts stay searchable and clearing them needs confirmation
   await expect(panel.getByText('Coastal walk')).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Enable offline index' })).toBeDisabled();
   expect(await nativeCalls(page, command)).toHaveLength(0);
+});
+
+test('Saved Messages opens on posts, combines album captions and links and opens a post from Files', async ({ page }) => {
+  await desktopFixture(page, { settings: { language: 'en' } });
+  await page.goto('/');
+  await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
+  await page.evaluate(({ map }) => {
+    (window as any).__desktopTest.inventoryName = 'Photo.jpg';
+    const native = (window as any).__TAURI_INTERNALS__;
+    const invoke = native.invoke;
+    native.invoke = async (name: string, args: any) => {
+      if (name !== 'cmd_saved_post_index') return invoke(name, args);
+      if (args.action === 'status') return null;
+      if (args.action === 'summaries') return JSON.parse(args.query).map((id: number) => [id, '已索引的配文']);
+      if (args.action === 'one') return { items: [{ ...map, messageId: args.beforeId, body: '原帖详情' }], nextBeforeId: null };
+      return { items: [
+        { ...map, album: '123', body: 'SkillHey #设计', title: '点击下载' },
+        { ...map, album: '123', messageId: 41, body: null, url: '', filename: 'Photo.jpg' },
+        { ...map, messageId: 40, body: '无链接配文', url: '', filename: 'Photo.jpg' },
+      ], nextBeforeId: null };
+    };
+  }, { map });
+  await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Posts' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('article')).toHaveCount(2);
+  await expect(page.getByText('无链接配文')).toBeVisible();
+  await page.getByRole('article').filter({ hasText: 'SkillHey' }).getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText(map.url);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
+  await expect(page.getByText('已索引的配文').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Switch to Grid' }).click();
+  const card = page.getByRole('group', { name: 'Photo.jpg', exact: true });
+  await expect(card.getByRole('heading')).toHaveText('已索引的配文');
+  await expect(card.getByText('Photo.jpg', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'View post', exact: true }).click();
+  await expect(page.getByText('原帖详情')).toBeVisible();
+});
+
+test('Posts scrolls through history without mounting the entire collection', async ({ page }) => {
+  await desktopFixture(page, { settings: { language: 'en' } });
+  await page.goto('/');
+  await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const native = (window as any).__TAURI_INTERNALS__;
+    const invoke = native.invoke;
+    native.invoke = async (name: string, args: any) => {
+      if (name !== 'cmd_saved_post_index') return invoke(name, args);
+      if (args.action === 'status') return null;
+      const first = args.beforeId ?? 61;
+      return {
+        items: Array.from({ length: 30 }, (_, i) => ({
+          messageId: first - i - 1, body: 'Saved note ' + (first - i - 1),
+          url: '', createdAt: 1789852800, source: 'message',
+        })),
+        nextBeforeId: first === 61 ? 31 : null,
+      };
+    };
+  });
+  await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await expect(page.getByText('Saved note 60', { exact: true })).toBeVisible();
+  const panel = page.locator('#saved-posts-panel [aria-busy]');
+  await expect.poll(async () => {
+    await panel.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    return page.getByText('Saved note 1', { exact: true }).isVisible();
+  }).toBe(true);
+  expect(await page.getByRole('article').count()).toBeLessThan(30);
+  await expect(page.getByRole('button', { name: 'Next', exact: true })).toHaveCount(0);
 });

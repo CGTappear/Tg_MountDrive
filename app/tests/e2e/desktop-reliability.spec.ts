@@ -120,6 +120,7 @@ test('a busy account read retries, and an empty cache stays loading until its fo
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
   expect((await nativeCalls(page, 'cmd_workspace_account')).length).toBeGreaterThan(1);
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByLabel('Loading...', { exact: true })).toBeVisible();
   await expect(page.getByText('No files yet', { exact: true })).toHaveCount(0);
   await page.evaluate(() => (window as any).__desktopTest.releaseFiles());
@@ -132,6 +133,7 @@ test('a delayed old-account folder result cannot replace the new account files',
   await page.goto('/');
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect.poll(async () => (await nativeCalls(page, 'cmd_get_files')).length).toBe(1);
   await page.evaluate(() => { (window as any).__desktopTest.owner = '202'; document.dispatchEvent(new Event('visibilitychange')); });
   await expect.poll(async () => (await nativeCalls(page, 'cmd_get_files')).length).toBe(2);
@@ -240,6 +242,7 @@ test('keyboard folder navigation and grid image controls remain usable when drag
   await expect(saved).toBeEnabled();
   await saved.focus();
   await page.keyboard.press('Enter');
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByText('Holiday saved photo.jpg', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Recents', exact: true }).click();
   await page.getByRole('button', { name: 'Switch to Grid', exact: true }).click();
@@ -260,6 +263,7 @@ test('current-account inventory updates refresh the open folder and foreign upda
   await page.goto('/');
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByText('Holiday saved photo.jpg', { exact: true })).toBeVisible();
   const before = (await nativeCalls(page, 'cmd_get_files')).length;
   await page.evaluate(() => {
@@ -280,6 +284,7 @@ test('an expired inventory verification failure is shown instead of certifying c
   await page.goto('/');
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByText('Holiday saved photo.jpg', { exact: true })).toBeVisible();
   await page.evaluate(() => {
     const state = (window as any).__desktopTest;
@@ -302,6 +307,7 @@ test('an open folder keeps its inventory observed without reloading files and fo
   await page.goto('/');
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByText('Holiday saved photo.jpg', { exact: true })).toBeVisible();
   const reads = (await nativeCalls(page, 'cmd_get_files')).length;
   await expect.poll(async () => (await nativeCalls(page, 'cmd_touch_file_inventory')).length).toBeGreaterThan(0);
@@ -324,6 +330,7 @@ test('a continuing inventory build retains rows and retries the same request unt
   await page.goto('/');
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByText('Holiday saved photo.jpg', { exact: true })).toBeVisible();
   const before = (await nativeCalls(page, 'cmd_get_files')).length;
   await page.evaluate(() => {
@@ -348,6 +355,7 @@ test('a visible folder renews observation after its inventory is evicted', async
   await page.goto('/');
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByText('Holiday saved photo.jpg', { exact: true })).toBeVisible();
   const reads = (await nativeCalls(page, 'cmd_get_files')).length;
   await page.evaluate(() => {
@@ -366,6 +374,7 @@ test('vault locking withdraws decrypted partial rows and a rejected completion c
   await page.goto('/');
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByText('Holiday saved photo.jpg', { exact: true })).toBeVisible();
   await page.evaluate(() => {
     const state = (window as any).__desktopTest;
@@ -429,6 +438,7 @@ test('video cards request and display the shared thumbnail pipeline', async ({ p
   await page.goto('/');
   await expect(page.getByText('Holiday folder video.mp4', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByText('Holiday saved video.mp4', { exact: true })).toBeVisible();
   await expect.poll(async () => (await nativeCalls(page, 'cmd_get_thumbnail')).length).toBeGreaterThan(0);
   await expect(page.getByRole('img', { name: 'Holiday saved video.mp4', exact: true })).toBeVisible();
@@ -440,6 +450,7 @@ test('an account change discards a pending thumbnail from the previous account',
   await page.goto('/');
   await expect(page.getByText('Holiday folder video.mp4', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect.poll(async () => (await nativeCalls(page, 'cmd_get_thumbnail')).length).toBeGreaterThan(0);
   await page.evaluate(() => { (window as any).__desktopTest.owner = '202'; document.dispatchEvent(new Event('visibilitychange')); });
   const image = page.getByRole('img', { name: 'Work saved video.mp4', exact: true });
@@ -456,6 +467,7 @@ test('source replacement clears pending thumbnails even when the file name and s
   await page.goto('/');
   await expect(page.getByText('Holiday folder video.mp4', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect.poll(async () => (await nativeCalls(page, 'cmd_get_thumbnail')).length).toBeGreaterThan(0);
   await page.evaluate(() => {
     const state = (window as any).__desktopTest;
@@ -475,6 +487,7 @@ test('switching accounts closes an already displayed preview from the previous a
   await page.goto('/');
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await page.getByRole('group', { name: 'Holiday saved photo.jpg', exact: true }).hover();
   await page.getByRole('button', { name: 'Preview Holiday saved photo.jpg', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Close preview', exact: true })).toBeVisible();
@@ -565,6 +578,7 @@ test('vault unlock and replacement refresh the open folder and revoke the previo
   await page.goto('/');
   await expect(page.getByText('Holiday folder video.mp4', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Saved Messages', exact: true }).click();
+  await page.locator('#saved-files-tab').click();
   await expect(page.getByText('Holiday saved video.mp4', { exact: true })).toBeVisible();
   for (const name of ['Original vault.mp4', 'Restored vault.mp4']) {
     const before = (await nativeCalls(page, 'cmd_get_files')).length;

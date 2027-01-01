@@ -1,5 +1,9 @@
 {
   "saved_links": {
+    "posts": "Wpisy",
+    "view_post": "Zobacz wpis",
+    "feed_notice": "Zapisuj na tym urządzeniu treść, nazwy plików, linki i podglądy wszystkich obsługiwanych zapisanych wpisów.",
+    "no_post": "Brak dostępnych wpisów",
     "enable_index": "Włącz indeks lokalny",
     "search_index": "Szukaj w indeksie wpisów",
     "indexed": "Zindeksowane wpisy",

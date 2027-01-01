@@ -8,7 +8,7 @@ Telegram Drive is a local-first desktop and Android client. It does not operate 
 
 Application settings, transfer queues, cached thumbnails and previews, local activity flags, and encrypted vault material are stored locally. Cache controls in Settings can remove cached media without deleting files stored in Telegram.
 
-The optional Saved Messages offline index stores message text, complete destination URLs (including private parameters), timestamps and available inline thumbnails in the account’s local SQLite workspace without additional encryption. Searches of this index stay on the device. Entries may remain after a remote edit or deletion until synchronization. Choose Clear offline index in Saved Messages → Links to remove the records. Clearing the index does not delete Telegram messages or securely erase storage media.
+The optional Saved Messages offline index stores message text, complete destination URLs (including private parameters), timestamps and available inline thumbnails in the account’s local SQLite workspace without additional encryption. Enabling the index in Posts also includes eligible messages without links, filenames and album identifiers. Enabling it in Links alone covers linked posts. Searches of this index stay on the device. Entries may remain after a remote edit or deletion until synchronization. Choose Clear offline index in Saved Messages → Links to remove the records. Clearing the index does not delete Telegram messages or securely erase storage media.
 
 ## Data sent to Telegram
 
