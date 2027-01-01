@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "启用离线索引",
+    "search_index": "搜索已索引的全部帖子",
+    "indexed": "已索引帖子",
+    "clear_index": "清除离线索引",
+    "index_notice": "将在本机保存帖子正文、完整链接和预览图。",
     "tab": "链接",
     "copy": "复制链接",
     "confirm": "在浏览器中打开？",

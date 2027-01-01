@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "Enable offline index",
+    "search_index": "Search indexed posts",
+    "indexed": "Indexed posts",
+    "clear_index": "Clear offline index",
+    "index_notice": "Store post text, full links and previews on this device.",
     "tab": "Links",
     "copy": "Copy link",
     "confirm": "Open in your browser?",

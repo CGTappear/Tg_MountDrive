@@ -87,3 +87,7 @@ Telegram remains the backing store, so Telegram service limits, account permissi
 - **A saved link stopped working:** the link was regenerated. Use the newly generated URL.
 - **A write fails:** confirm **Allow file changes** is enabled and the target is not an encrypted file.
 - **A folder is slow to open:** allow the initial Telegram listing to finish; listings are cached briefly to reduce repeated Telegram requests.
+
+## Windows login mount and separate large-file channel
+
+See [Windows setup](scripts/windows-mount/README.md). This optional external rclone mount uses its own chunker format, independent of TDMP1. Only files placed in the Large directory use the separate backing channel.

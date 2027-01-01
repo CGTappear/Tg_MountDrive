@@ -11,8 +11,16 @@ pub(crate) struct SearchFixture(Mutex<Value>);
 pub(super) async fn run(app: AppHandle, request: Value) -> Result<Value, String> {
     let owner = text(&request, "ownerId")?.to_owned();
     let before = request["beforeId"].as_i64().map(|v| v as i32);
+    let action = request["indexAction"].as_str().map(str::to_owned);
+    let query = request["query"].as_str().map(str::to_owned);
     app.manage(SearchFixture::default());
     *app.state::<SearchFixture>().0.lock().map_err(error)? = request;
+    if let Some(action) = action {
+        return crate::commands::saved_links::cmd_saved_post_index(
+            app, owner, action, query, before,
+        )
+        .await;
+    }
     let result = crate::commands::saved_links::cmd_list_saved_links(app, owner, before).await?;
     serde_json::to_value(result).map_err(error)
 }

@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "Bật chỉ mục ngoại tuyến",
+    "search_index": "Tìm bài viết đã lập chỉ mục",
+    "indexed": "Bài viết đã lập chỉ mục",
+    "clear_index": "Xóa chỉ mục ngoại tuyến",
+    "index_notice": "Lưu nội dung, liên kết đầy đủ và ảnh xem trước trên thiết bị này.",
     "tab": "Liên kết",
     "copy": "Sao chép liên kết",
     "confirm": "Mở trong trình duyệt?",

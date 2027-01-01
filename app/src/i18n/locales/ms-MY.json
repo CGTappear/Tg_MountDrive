@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "Aktifkan indeks luar talian",
+    "search_index": "Cari siaran berindeks",
+    "indexed": "Siaran berindeks",
+    "clear_index": "Padam indeks luar talian",
+    "index_notice": "Simpan teks, pautan penuh dan pratonton pada peranti ini.",
     "tab": "Pautan",
     "copy": "Salin pautan",
     "confirm": "Buka dalam pelayar?",

@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "Attiva indice locale",
+    "search_index": "Cerca nei post indicizzati",
+    "indexed": "Post indicizzati",
+    "clear_index": "Cancella indice locale",
+    "index_notice": "Salva testi, link completi e anteprime sul dispositivo.",
     "tab": "Collegamenti",
     "copy": "Copia link",
     "confirm": "Aprire nel browser?",

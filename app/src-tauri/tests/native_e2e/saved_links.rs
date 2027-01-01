@@ -84,6 +84,11 @@ fn previews_text_entities_and_photo_captions_have_distinct_safe_destinations() {
         .as_str()
         .unwrap()
         .starts_with("data:image/jpeg;base64,"));
+    assert_eq!(item["body"], Value::Null);
+    assert_eq!(items[1]["body"], "🗺️");
+    assert!(items[1]["thumbnail"].as_str().is_some());
+    assert_eq!(items[3]["body"], "Read here");
+    assert_eq!(items[4]["body"], Value::Null);
     assert_eq!(items[1]["source"], "caption");
     assert_eq!(items[1]["url"], "https://map.example/path");
     assert_eq!(items[2]["source"], "message");
@@ -170,5 +175,46 @@ fn malformed_entities_foreign_results_and_retired_sessions_do_not_publish_links(
     let mut delayed = page(json!([{"id":1,"preview":"https://retired.example/"}]));
     delayed["retire"] = json!(true);
     assert!(app.failure(delayed).starts_with("ACCOUNT_CHANGED"));
+    app.stop();
+}
+
+#[test]
+fn indexed_history_resumes_and_reconciles_without_network_search() {
+    let fixture = Fixture::new();
+    let mut app = start(&fixture);
+    let command = |action: &str| json!({"command":"saved_links_fixture","ownerId":"101","indexAction":action});
+    assert!(app.ok(command("status")).is_null());
+    app.ok(command("enable"));
+    let mut scan = command("step");
+    scan["rows"] = Value::Array(
+        (1..=31)
+            .rev()
+            .map(|id| {
+                json!({
+                    "id":id, "caption":format!("地图 {id}"),
+                    "entities":[{"length":2,"url":format!("https://map.example/{id}")}]
+                })
+            })
+            .collect(),
+    );
+    assert_eq!(app.ok(scan.clone())["cursor"], 2);
+    assert_eq!(app.ok(command("status"))["count"], 30);
+    assert_eq!(app.ok(scan.clone())["complete"], true);
+    // No Telegram rows supplied to search. Only the local workspace is available.
+    let mut search = command("search");
+    search["query"] = json!("地图");
+    assert_eq!(app.ok(search.clone())["nextBeforeId"], 2);
+    search["beforeId"] = json!(2);
+    assert_eq!(app.ok(search.clone())["items"][0]["messageId"], 1);
+    search["beforeId"] = Value::Null;
+    scan["rows"] = json!([{"id":1,"preview":"https://edited.example/"}]);
+    assert_eq!(app.ok(scan)["count"], 1);
+    assert_eq!(app.ok(search.clone())["items"], json!([]));
+    search["query"] = json!("EDITED");
+    assert_eq!(app.ok(search.clone())["items"][0]["messageId"], 1);
+    search["ownerId"] = json!("202");
+    assert!(app.failure(search).starts_with("ACCOUNT_CHANGED"));
+    assert!(app.ok(command("clear")).is_null());
+    assert!(app.ok(command("status")).is_null());
     app.stop();
 }

@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "오프라인 색인 사용",
+    "search_index": "색인된 게시물 검색",
+    "indexed": "색인된 게시물",
+    "clear_index": "오프라인 색인 삭제",
+    "index_notice": "이 기기에 본문, 전체 링크 및 미리보기를 저장합니다.",
     "tab": "링크",
     "copy": "링크 복사",
     "confirm": "브라우저에서 열까요?",

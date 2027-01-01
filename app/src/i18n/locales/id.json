@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "Aktifkan indeks luring",
+    "search_index": "Cari postingan terindeks",
+    "indexed": "Postingan terindeks",
+    "clear_index": "Hapus indeks luring",
+    "index_notice": "Simpan teks, tautan lengkap, dan pratinjau di perangkat ini.",
     "tab": "Tautan",
     "copy": "Salin tautan",
     "confirm": "Buka di peramban?",

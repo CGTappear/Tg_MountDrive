@@ -3,7 +3,7 @@ import { desktopFixture, nativeCalls } from './desktop-fixture';
 
 const command = 'cmd_list_saved_links';
 const guide = {
-  messageId: 43, url: 'https://walks.example/coast?trail=1#map', title: 'Coastal walk',
+  body: null as string | null, messageId: 43, url: 'https://walks.example/coast?trail=1#map', title: 'Coastal walk',
   createdAt: 1789852800, source: 'preview', thumbnail: null as string | null,
 };
 const map = { ...guide, messageId: 42, url: 'https://maps.example/path', title: 'Trail map', source: 'caption' };
@@ -248,4 +248,86 @@ test('returning from Links retains file scroll and folder navigation hides the t
   await page.getByRole('button', { name: 'Recents', exact: true }).click();
   await expect(links).toHaveCount(0);
   await expect(page.getByText('Holiday folder photo.jpg', { exact: true })).toBeVisible();
+});
+
+test('a caption search keeps the whole photo post and each distinct destination together', async ({ page }) => {
+  const thumbnail = await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg'));
+  const links = await saved(page, [{ items: [
+    { ...guide, thumbnail, body: 'Argus\n轻量的窗口管理工具 #效率', title: '项目主页' },
+    { ...map, messageId: guide.messageId, title: '下载地址' },
+    map,
+  ], nextBeforeId: null }]);
+  await links.click();
+  const posts = page.getByRole('article');
+  await expect(posts).toHaveCount(2);
+  const search = page.getByRole('searchbox', { name: 'Filter this page' });
+  await search.fill('窗口管理');
+  await expect(posts).toHaveCount(1);
+  await expect(posts.locator('img')).toHaveCount(1);
+  await expect(posts).toContainText('Argus');
+  await search.fill('项目主页');
+  await expect(posts).toContainText('下载地址');
+  await posts.getByRole('button', { name: 'Open', exact: true }).nth(1).click();
+  await expect(page.getByRole('dialog')).toContainText(map.url);
+  expect(await nativeCalls(page, 'plugin:opener|open_url')).toHaveLength(0);
+});
+
+test('local post search preserves the query across result pages and resumes a paused history scan', async ({ page }) => {
+  const links = await saved(page, [{ items: [guide], nextBeforeId: null }]);
+  await page.evaluate(({ guide, map }) => {
+    const native = (window as any).__TAURI_INTERNALS__;
+    const invoke = native.invoke;
+    let steps = 0;
+    native.invoke = async (name: string, args: any) => {
+      if (name !== 'cmd_saved_post_index') return invoke(name, args);
+      if (args.action === 'status') return null;
+      if (args.action === 'step') steps++;
+      if (args.action === 'search') {
+        if (args.query !== '地图') return { items: [guide], nextBeforeId: null };
+        return { items: [{ ...map, body: args.beforeId ? '旧地图' : '新地图' }], nextBeforeId: args.beforeId ? null : 42 };
+      }
+      return { count: steps * 30, revision: String(steps), complete: steps >= 2 };
+    };
+  }, { guide, map });
+  await links.click();
+  await page.getByRole('button', { name: 'Enable offline index' }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect(page.getByText('Indexed posts · 60')).toBeVisible();
+  const search = page.getByRole('searchbox', { name: 'Search indexed posts' });
+  await search.fill('地图');
+  await expect(page.getByText('新地图')).toBeVisible();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('旧地图')).toBeVisible();
+  await expect(search).toHaveValue('地图');
+  expect(await nativeCalls(page, command)).toHaveLength(1);
+});
+
+test('offline indexed posts stay searchable and clearing them needs confirmation', async ({ page }) => {
+  const links = await saved(page, []);
+  await page.evaluate(guide => {
+    const native = (window as any).__TAURI_INTERNALS__;
+    const invoke = native.invoke;
+    native.invoke = async (name: string, args: any) => {
+      if (name === 'cmd_is_network_available') return false;
+      if (name !== 'cmd_saved_post_index') return invoke(name, args);
+      if (args.action === 'status') return { count: 1, complete: false, revision: 'saved' };
+      if (args.action === 'clear') return null;
+      if (args.action === 'search') return { items: args.query === 'walk' ? [guide] : [], nextBeforeId: null };
+      throw new Error('Unexpected sync');
+    };
+  }, guide);
+  await links.click();
+  const panel = page.getByRole('tabpanel', { name: 'Links' });
+  await expect(panel.getByText('Offline', { exact: true })).toBeVisible({ timeout: 15000 });
+  await page.getByRole('searchbox', { name: 'Search indexed posts' }).fill('walk');
+  await expect(panel.getByText('Coastal walk')).toBeVisible();
+  const clear = panel.getByRole('button', { name: 'Clear offline index' });
+  await clear.click();
+  await expect(panel.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  await expect(panel.getByText('Coastal walk')).toBeVisible();
+  await clear.click();
+  await expect(panel.getByText('Coastal walk')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Enable offline index' })).toBeDisabled();
+  expect(await nativeCalls(page, command)).toHaveLength(0);
 });

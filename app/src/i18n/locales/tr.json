@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "Çevrimdışı dizini etkinleştir",
+    "search_index": "Dizindeki gönderilerde ara",
+    "indexed": "Dizindeki gönderiler",
+    "clear_index": "Çevrimdışı dizini temizle",
+    "index_notice": "Metinleri, tam bağlantıları ve önizlemeleri bu cihazda sakla.",
     "tab": "Bağlantılar",
     "copy": "Bağlantıyı kopyala",
     "confirm": "Tarayıcıda açılsın mı?",

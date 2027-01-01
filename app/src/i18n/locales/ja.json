@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "オフライン索引を有効化",
+    "search_index": "索引内の投稿を検索",
+    "indexed": "索引済みの投稿",
+    "clear_index": "オフライン索引を削除",
+    "index_notice": "本文、完全なリンク、プレビューをこの端末に保存します。",
     "tab": "リンク",
     "copy": "リンクをコピー",
     "confirm": "ブラウザーで開きますか？",

@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "Activar índice local",
+    "search_index": "Buscar en publicaciones indexadas",
+    "indexed": "Publicaciones indexadas",
+    "clear_index": "Borrar índice local",
+    "index_notice": "Guarda textos, enlaces completos y vistas previas en este dispositivo.",
     "tab": "Enlaces",
     "copy": "Copiar enlace",
     "confirm": "¿Abrir en el navegador?",

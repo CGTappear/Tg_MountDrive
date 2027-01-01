@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "Offline-Index aktivieren",
+    "search_index": "Indizierte Beiträge suchen",
+    "indexed": "Indizierte Beiträge",
+    "clear_index": "Offline-Index löschen",
+    "index_notice": "Texte, vollständige Links und Vorschaubilder auf diesem Gerät speichern.",
     "tab": "Weblinks",
     "copy": "Link kopieren",
     "confirm": "Im Browser öffnen?",

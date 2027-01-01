@@ -1,5 +1,10 @@
 {
   "saved_links": {
+    "enable_index": "Gamitin ang offline na index",
+    "search_index": "Maghanap sa mga naka-index na post",
+    "indexed": "Mga naka-index na post",
+    "clear_index": "Burahin ang offline na index",
+    "index_notice": "I-save ang teksto, buong link at preview sa device na ito.",
     "tab": "Mga link",
     "copy": "Kopyahin ang link",
     "confirm": "Buksan sa browser?",

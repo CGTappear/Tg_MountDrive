@@ -10,9 +10,11 @@ import { useModalFocus } from '../../../hooks/useModalFocus';
 import { sanitizeDisplayName } from '../../../utils/displayName';
 import { copyToClipboard } from '../../../utils/sharing';
 import { Button, IconButton, SearchField } from '../../ui';
+import { useSavedPostIndex } from './useSavedPostIndex';
 
 interface SavedLink {
     messageId: number;
+    body?: string | null;
     url: string;
     title: string | null;
     source: 'preview' | 'message' | 'caption';
@@ -85,12 +87,12 @@ function OpenLink({ link, onClose }: { link: Destination; onClose: () => void })
     );
 }
 
-function LinkImage({ thumbnail, grid }: Pick<SavedLink, 'thumbnail'> & { grid: boolean }) {
+function LinkImage({ thumbnail }: Pick<SavedLink, 'thumbnail'>) {
     const [failed, setFailed] = useState(false);
     return (
-        <div className={`flex shrink-0 items-center justify-center overflow-hidden bg-app-selected text-app-accent ${grid ? 'aspect-video w-full' : 'h-11 w-14 rounded-control'}`} aria-hidden="true">
+        <div className="flex justify-center bg-app-surface-sunken text-app-accent" aria-hidden="true">
             {thumbnail && !failed
-                ? <img src={thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setFailed(true)} />
+                ? <img src={thumbnail} alt="" loading="lazy" className="max-h-60 w-full object-contain" onError={() => setFailed(true)} />
                 : <Link2 className="h-5 w-5" />}
         </div>
     );
@@ -104,6 +106,9 @@ interface SavedLinksProps {
 }
 
 export default function SavedLinks({ ownerId, connected, toolbar, view }: SavedLinksProps) {
+    const index = useSavedPostIndex(ownerId, connected);
+    const indexed = !!index.status;
+    const [confirmClear, setConfirmClear] = useState(false);
     const grid = view === 'grid';
     const { t, i18n } = useTranslation();
     const [page, setPage] = useState<{ links: Destination[]; next: number | null } | null>(null);
@@ -117,37 +122,48 @@ export default function SavedLinks({ ownerId, connected, toolbar, view }: SavedL
     const date = useMemo(() => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }), [i18n.language]);
     const beforeId = cursors[cursors.length - 1] ?? null;
 
+    const search = indexed ? query : '';
+    const revision = index.status?.revision;
+    const ready = index.status !== undefined;
     useEffect(() => {
+        if (!ready) return;
         let active = true;
-        setSelected(null);
         setError(null);
-        setPage(null);
-        setQuery('');
-        if (!connected) {
+        if (!indexed) {
+            setPage(null);
+            setQuery('');
+        }
+        if (!indexed && !connected) {
             setError('saved_links.offline');
             return;
         }
         // Defer dispatch until the mounting effect has survived strict-mode cleanup.
-        void Promise.resolve().then(async () => {
+        const timer = window.setTimeout(async () => {
             if (!active) return;
             try {
-                const result = await invoke<LinkPage>('cmd_list_saved_links', { ownerId, beforeId });
+                const result = indexed
+                    ? await invoke<LinkPage>('cmd_saved_post_index', { ownerId, action: 'search', query: search, beforeId })
+                    : await invoke<LinkPage>('cmd_list_saved_links', { ownerId, beforeId });
                 if (!active) return;
                 const next = result.nextBeforeId;
                 if (next !== null && (!Number.isSafeInteger(next) || next <= 0 || (beforeId !== null && next >= beforeId))) {
                     throw new Error('SAVED_LINKS_INVALID_CURSOR');
                 }
                 const links = result.items.map(destination).filter((item): item is Destination => item !== null);
+                setSelected(current => current && links.some(link =>
+                    link.messageId === current.messageId && link.url === current.url) ? current : null);
                 setPage({ links, next });
             } catch (failure) {
                 if (!active) return;
+                setPage(null);
+                setSelected(null);
                 const reason = String(failure);
                 setError(reason.startsWith('TELEGRAM_COOLDOWN') ? 'activity.category_rate_limit'
                     : reason.startsWith('SAVED_LINKS_OFFLINE') ? 'saved_links.offline' : 'saved_links.failed');
             }
-        });
-        return () => { active = false; };
-    }, [ownerId, beforeId, reload, connected]);
+        }, search ? 180 : 0);
+        return () => { active = false; window.clearTimeout(timer); };
+    }, [ownerId, beforeId, reload, connected, ready, indexed, search, revision]);
 
     const copy = async (link: Destination) => {
         const current = capture();
@@ -160,60 +176,116 @@ export default function SavedLinks({ ownerId, connected, toolbar, view }: SavedL
     };
     const busy = !page && !error;
     const term = query.trim().toLocaleLowerCase();
-    const visible = page?.links.filter(link => !term || (link.label + ' ' + link.url).toLocaleLowerCase().includes(term));
+    const posts = useMemo(() => {
+        if (!page) return;
+        const groups = new Map<number, Destination[]>();
+        for (const link of page.links) {
+            const group = groups.get(link.messageId);
+            if (group) group.push(link);
+            else groups.set(link.messageId, [link]);
+        }
+        return Array.from(groups.values(), links => ({
+            links,
+            body: sanitizeDisplayName(links[0].body ?? '').trim(),
+            thumbnail: links[0].thumbnail,
+            createdAt: links[0].createdAt,
+        }));
+    }, [page]);
+    const visible = indexed ? posts : posts?.filter(post => !term || post.body.toLocaleLowerCase().includes(term)
+        || post.links.some(link => (link.label + ' ' + link.url).toLocaleLowerCase().includes(term)));
+    const filter = t(indexed ? 'saved_links.search_index' : 'saved_links.filter');
+    const changeIndex = (enable: boolean) => {
+        setConfirmClear(false);
+        void index.change(enable).then(changed => {
+            if (!changed) return;
+            setCursors([]);
+            setQuery('');
+            setPage(null);
+            setSelected(null);
+        });
+    };
     const next = page?.next;
     const paged = !!(cursors.length || next);
     return (
         <>
-            {/* The page filter lives with its cursor and resets on every fetch. */}
             {createPortal(<>
-                <SearchField containerClassName="min-w-0 flex-1" aria-label={t('saved_links.filter')}
-                    placeholder={t('saved_links.filter')} value={query} disabled={!page?.links.length}
-                    onChange={event => setQuery(event.target.value)} />
-                <IconButton label={t('saved_links.refresh')} disabled={busy || !connected}
+                <SearchField containerClassName="min-w-0 flex-1" aria-label={filter}
+                    placeholder={filter} value={query} disabled={!indexed && !page?.links.length}
+                    onChange={event => {
+                        if (indexed) { setCursors([]); setPage(null); }
+                        setQuery(event.target.value);
+                    }} />
+                {!indexed && <IconButton label={t('saved_links.refresh')} disabled={busy || !connected}
                     onClick={() => { setCursors([]); setReload(n => n + 1); }}>
                     <RefreshCw className="h-4 w-4" />
-                </IconButton>
+                </IconButton>}
             </>, toolbar)}
+            {ready && <div className="flex flex-wrap items-center gap-2 border-b border-app-border-subtle px-4 py-2 text-metadata text-app-text-secondary">
+                {index.status ? <>
+                    <span className="me-auto">{t('saved_links.indexed')} · {index.status.count}</span>
+                    {!connected ? <span>{t('settings.offline')}</span> : index.running ? t('common.syncing')
+                        : !index.status.complete && t('activity.status_paused')}
+                    <Button size="sm" disabled={!connected && !index.running} onClick={() => { setConfirmClear(false); index.toggle(); }}>
+                        {t(index.running ? 'activity.pause' : index.status.complete ? 'common.sync' : 'activity.resume')}
+                    </Button>
+                    {!index.running && <Button size="sm" disabled={index.pending} onClick={() => setConfirmClear(!confirmClear)}>
+                        {t(confirmClear ? 'common.cancel' : 'saved_links.clear_index')}
+                    </Button>}
+                    {!index.running && confirmClear && <Button size="sm" disabled={index.pending} onClick={() => changeIndex(false)}>
+                        {t('saved_links.clear_index')}
+                    </Button>}
+                </> : <>
+                    <span className="me-auto">{t('saved_links.index_notice')}</span>
+                    <Button size="sm" disabled={!connected || index.pending} onClick={() => changeIndex(true)}>{t('saved_links.enable_index')}</Button>
+                </>}
+                {index.failure && <span role="alert">{t(index.failure)}</span>}
+            </div>}
             <div className="custom-scrollbar min-h-0 flex-1 overflow-auto px-3 lg:px-5" aria-busy={busy} key={beforeId ?? 'start'}>
                 {busy && <div role="status" className="flex items-center justify-center gap-2 py-12 text-ui text-app-text-secondary">
                     <Loader2 className="h-4 w-4 animate-spin" />{t('common.loading')}
                 </div>}
                 {error && <div className="flex flex-col items-center gap-3 py-12 text-center text-ui text-app-text-secondary">
                     <p role="alert">{t(error)}</p>
-                    {connected && <Button onClick={() => setReload(n => n + 1)}>{t('common.retry')}</Button>}
+                    {(connected || indexed) && <Button onClick={() => setReload(n => n + 1)}>{t('common.retry')}</Button>}
                 </div>}
                 {visible && !visible.length && <div role="status" className="flex flex-col items-center gap-3 py-12 text-center">
                     <Link2 aria-hidden="true" className="h-8 w-8 text-app-text-tertiary" />
-                    <p className="text-ui font-medium text-app-text">{t(term || paged ? 'saved_links.no_matches' : 'saved_links.empty')}</p>
+                    <p className="text-ui font-medium text-app-text">{indexed && term ? t('saved_links.search_index') + ' · 0' : t(term || paged ? 'saved_links.no_matches' : 'saved_links.empty')}</p>
                 </div>}
-                <div className={grid ? 'grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-3 py-4' : ''}>
-                    {visible?.map(link => (
-                        <article key={JSON.stringify([link.messageId, link.url])} className={grid
-                            ? 'overflow-hidden rounded-container border border-app-border bg-app-surface-raised'
-                            : 'flex items-center gap-3 border-b border-app-border-subtle px-1 py-2.5 hover:bg-app-hover'}>
-                            <LinkImage thumbnail={link.thumbnail} grid={grid} />
-                            <div className={grid ? 'min-w-0 px-3 pt-3' : 'min-w-0 flex-1'}>
-                                <h2 className="truncate text-ui font-semibold text-app-text" title={link.label}><bdi>{link.label}</bdi></h2>
-                                <div className="mt-1 flex min-w-0 items-center gap-2 text-metadata text-app-text-secondary">
-                                    {link.label !== link.host && <bdi dir="ltr" className="truncate">{link.host}</bdi>}
-                                    {link.source === 'caption' && <span className="truncate">{t('saved_links.caption')}</span>}
-                                </div>
+                <div className={grid
+                    ? 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] items-start gap-4 py-4'
+                    : 'mx-auto max-w-3xl space-y-3 py-4'}>
+                    {visible?.map(({ links, body, thumbnail, createdAt }) => (
+                        <article key={links[0].messageId} className="min-w-0 overflow-hidden rounded-container border border-app-border bg-app-surface-raised">
+                            {thumbnail && <LinkImage key={thumbnail} thumbnail={thumbnail} />}
+                            <div className="px-4 pt-3">
+                                <time className="text-metadata text-app-text-secondary" dateTime={new Date(createdAt * 1000).toISOString()}>{date.format(createdAt * 1000)}</time>
+                                {body && <p dir="auto" className="custom-scrollbar mt-2 max-h-72 select-text overflow-auto whitespace-pre-wrap text-ui leading-relaxed text-app-text [overflow-wrap:anywhere]">{body}</p>}
                             </div>
-                            <div className={`flex items-center gap-2 ${grid ? 'px-3 py-2' : ''}`}>
-                                <time className="me-auto truncate text-metadata text-app-text-secondary" dateTime={new Date(link.createdAt * 1000).toISOString()}>{date.format(link.createdAt * 1000)}</time>
-                                <IconButton label={t('saved_links.copy')} onClick={() => void copy(link)}><Copy className="h-4 w-4" /></IconButton>
-                                <Button size="sm" onClick={() => setSelected(link)} trailingIcon={<ExternalLink className="h-3.5 w-3.5" />}>{t('files.open')}</Button>
+                            <div className="mt-3 divide-y divide-app-border border-t border-app-border bg-app-surface-sunken">
+                                {links.map(link => (
+                                    <div key={link.url} className="flex min-w-0 items-center gap-2 px-3 py-2">
+                                        <div className="min-w-0 flex-1">
+                                            <h2 className="truncate text-ui font-semibold text-app-text" title={link.label}><bdi>{link.label}</bdi></h2>
+                                            <div className="flex min-w-0 items-center gap-2 text-metadata text-app-text-secondary">
+                                                {link.label !== link.host && <bdi dir="ltr" className="truncate">{link.host}</bdi>}
+                                                {link.source === 'caption' && <span className="truncate">{t('saved_links.caption')}</span>}
+                                            </div>
+                                        </div>
+                                        <IconButton label={t('saved_links.copy')} onClick={() => void copy(link)}><Copy className="h-4 w-4" /></IconButton>
+                                        <Button size="sm" onClick={() => setSelected(link)} trailingIcon={<ExternalLink className="h-3.5 w-3.5" />}>{t('files.open')}</Button>
+                                    </div>
+                                ))}
                             </div>
                         </article>
                     ))}
                 </div>
             </div>
             {paged && <nav aria-label={t('saved_links.tab')} className="flex items-center justify-between gap-2 border-t border-app-border-subtle px-4 py-2">
-                <Button size="sm" disabled={busy || !cursors.length} onClick={() => setCursors(prev => prev.slice(0, -1))}
+                <Button size="sm" disabled={busy || !cursors.length} onClick={() => { setPage(null); setCursors(prev => prev.slice(0, -1)); }}
                     leadingIcon={<ChevronLeft className="h-4 w-4 rtl:rotate-180" />}>{t('workspace.previous')}</Button>
                 <span className="text-metadata tabular-nums text-app-text-secondary">{cursors.length + 1}</span>
-                <Button size="sm" disabled={!next} onClick={() => { if (next) setCursors(prev => [...prev, next]); }}
+                <Button size="sm" disabled={!next} onClick={() => { if (next) { setPage(null); setCursors(prev => [...prev, next]); } }}
                     trailingIcon={<ChevronRight className="h-4 w-4 rtl:rotate-180" />}>{t('workspace.next')}</Button>
             </nav>}
             {selected && <OpenLink link={selected} onClose={() => setSelected(null)} />}

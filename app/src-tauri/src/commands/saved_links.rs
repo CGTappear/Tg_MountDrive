@@ -1,5 +1,6 @@
 //! Read-only, paginated Saved Messages links. Page previews are not files:
-//! never publish these rows to the file inventory, media cache or search index.
+//! The optional local post index stays separate from the file inventory and media cache.
+mod index;
 use super::{flood::Operation, utils::map_error, TelegramState};
 use crate::workspace::{envelope_cache::suspected_envelope, AccountGuard};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -30,6 +31,7 @@ pub(crate) struct SavedLinksPage {
 struct SavedLink {
     message_id: i32,
     created_at: i32,
+    body: Option<String>,
     url: String,
     title: Option<String>,
     thumbnail: Option<String>,
@@ -111,6 +113,10 @@ async fn list(
         }
         Messages::ChannelMessages(_) | Messages::NotModified(_) => return Err(UNAVAILABLE.into()),
     };
+    if partial && rows.is_empty() {
+        // An inconclusive reply must not erase the remaining cached history.
+        return Err(UNAVAILABLE.into());
+    }
     let more = rows.len() > PAGE_SIZE || (partial && rows.last().is_some_and(|last| last.id() > 1));
     for row in rows.into_iter().take(PAGE_SIZE) {
         let id = row.id();
@@ -245,6 +251,26 @@ fn caption_kind(media: &Option<MessageMedia>, caption: &str) -> Option<&'static 
     }
 }
 
+// Telegram offsets count UTF-16 code units. Keep named link labels in context,
+// but leave literal URLs (including query strings) to the destination controls.
+fn post_body(message: &types::Message) -> Option<String> {
+    let mut text: Vec<u16> = message.message.encode_utf16().collect();
+    for entity in message.entities.iter().flatten() {
+        if let MessageEntity::Url(url) = entity {
+            let start = usize::try_from(url.offset).ok()?;
+            let length = usize::try_from(url.length).ok()?;
+            text.get_mut(start..start.checked_add(length)?)?.fill(32);
+        }
+    }
+    let body = String::from_utf16(&text).ok()?;
+    let body: String = body
+        .trim()
+        .chars()
+        .filter(|c| *c == '\n' || !c.is_control())
+        .collect();
+    (!body.is_empty()).then_some(body)
+}
+
 fn append_message(message: &types::Message, items: &mut Vec<SavedLink>) {
     // A manually chosen preview can reveal a concealed URL even when its
     // label lies outside the spoiler range. Links has no reveal interaction.
@@ -265,6 +291,8 @@ fn append_message(message: &types::Message, items: &mut Vec<SavedLink>) {
     let Some(source) = caption_kind(&message.media, &message.message) else {
         return;
     };
+    // Send the shared post content only once, on the first accepted link.
+    let mut first = true;
     let mut seen = HashSet::new();
     let mut push =
         |address: &str, title: Option<&str>, photo: Option<&enums::Photo>, source, bare| {
@@ -272,12 +300,24 @@ fn append_message(message: &types::Message, items: &mut Vec<SavedLink>) {
                 return;
             };
             if seen.insert(url.clone()) {
+                let body = if first { post_body(message) } else { None };
+                let thumbnail = if first {
+                    match &message.media {
+                        Some(MessageMedia::Photo(media)) => media.photo.as_ref(),
+                        _ => photo,
+                    }
+                    .and_then(inline_thumbnail)
+                } else {
+                    None
+                };
+                first = false;
                 items.push(SavedLink {
+                    body,
                     message_id: message.id,
                     created_at: message.date,
                     url,
                     title: title.and_then(display_title),
-                    thumbnail: photo.and_then(inline_thumbnail),
+                    thumbnail,
                     source,
                 });
             }
@@ -332,4 +372,69 @@ fn append_message(message: &types::Message, items: &mut Vec<SavedLink>) {
             push(&text, None, None, source, true);
         }
     }
+}
+
+async fn indexed<T: Send + 'static>(
+    account: &AccountGuard,
+    write: bool,
+    action: impl FnOnce(&sqlite::Connection) -> Result<T, Box<dyn std::error::Error>> + Send + 'static,
+) -> Result<T, String> {
+    let scope = account.clone();
+    let value = tauri::async_runtime::spawn_blocking(move || {
+        scope.validate()?;
+        let store = crate::workspace::store::Store::open(&scope.root, scope.owner)?;
+        let run = || action(&store.db).map_err(|_| UNAVAILABLE.to_string());
+        if write {
+            scope.commit(|| store.transaction(run))
+        } else {
+            run()
+        }
+    })
+    .await
+    .map_err(|_| UNAVAILABLE)?;
+    account.validate()?;
+    value
+}
+
+#[tauri::command]
+pub(crate) async fn cmd_saved_post_index(
+    app: AppHandle,
+    owner_id: String,
+    action: String,
+    query: Option<String>,
+    before_id: Option<i32>,
+) -> Result<serde_json::Value, String> {
+    let root = app.path().app_data_dir().map_err(|_| UNAVAILABLE)?;
+    let account = AccountGuard::open(&root, Some(&owner_id))?;
+    let status = match action.as_str() {
+        "search" => {
+            return indexed(&account, false, move |db| {
+                index::search(db, query.as_deref().unwrap_or_default(), before_id)
+            })
+            .await;
+        }
+        "status" => indexed(&account, false, index::status).await?,
+        "enable" | "clear" => {
+            indexed(&account, true, move |db| {
+                index::status(db)?;
+                index::change(db, action == "enable")?;
+                index::status(db)
+            })
+            .await?
+        }
+        "recent" | "step" => {
+            let recent = action == "recent";
+            let prior = indexed(&account, false, index::status)
+                .await?
+                .ok_or(UNAVAILABLE)?;
+            let page = Box::pin(list(&app, &account, prior.cursor)).await?;
+            indexed(&account, true, move |db| {
+                index::apply(db, &prior, &page, recent)?;
+                index::status(db)
+            })
+            .await?
+        }
+        _ => return Err(UNAVAILABLE.into()),
+    };
+    serde_json::to_value(status).map_err(|_| UNAVAILABLE.to_string())
 }
