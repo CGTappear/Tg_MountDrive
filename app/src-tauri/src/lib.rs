@@ -1488,6 +1488,7 @@ pub fn run() {
             commands::cmd_get_cached_files,
             #[cfg(desktop)]
             commands::saved_links::cmd_list_saved_links,
+            #[cfg(desktop)]
             commands::saved_links::cmd_saved_post_index,
             commands::cmd_upload_file,
             commands::cmd_stage_android_upload,
